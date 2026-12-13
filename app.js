@@ -5,13 +5,16 @@ const LOCALE = "en-GB";                      // language for all dates (try "en-
 const STORAGE_KEY = "gymbuddy.log";
 const GOAL_KEY = "gymbuddy.goal";
 const DRAFT_KEY = "gymbuddy.draft";         // today's weights/reps, before the session is logged
-const POINTS = { mini: 1, full: 3 };        // a full session counts 3x a mini. Change freely!
+const POINTS = { mini: 10, full: 30 };      // a full session counts 3x a mini. Change freely!
 
 const state = { mode: "mini" };             // "mini" or "full"
 
 // ---------- Saving and loading ----------
-// The log is a LIST of entries, e.g. { date: "2026-12-13", sessionId: "legs", mode: "mini" }.
-// Later we can add weights and reps to each entry without breaking old ones.
+// The log is a LIST of entries, e.g.
+// { date: "2026-12-13", sessionId: "legs", mode: "mini",
+//   planned: ["goblet-squat", "lunge", "plank"],                        // exercise ids for that mode
+//   results: { "goblet-squat": { done: true, sets: [ ... ] } } }       // draft results, planned ids only
+// Older entries (and missed days added from the Log tab) have only date, sessionId and mode.
 function loadLog() {
   try {
     return JSON.parse(localStorage.getItem(STORAGE_KEY)) || [];
@@ -203,11 +206,46 @@ function todaysEntry() {
   return loadLog().find(entry => entry.date === todayKey());
 }
 
+// The exercise ids planned for a session in a mode: mini is the first MINI_COUNT.
+function plannedIds(session, mode) {
+  return mode === "mini" ? session.exercises.slice(0, MINI_COUNT) : session.exercises;
+}
+
+// How many of these exercise ids are ticked in a results object.
+function countDone(ids, results) {
+  return ids.filter(id => results && results[id] && results[id].done).length;
+}
+
+// Share of planned exercises that were ticked, 0 to 1.
+// Entries without "planned" (from before this feature) count as complete.
+function completion(entry) {
+  if (!entry.planned) return 1;
+  if (entry.planned.length === 0) return 0;
+  return countDone(entry.planned, entry.results) / entry.planned.length;
+}
+
+// Points are DERIVED from mode and completion every time, never stored.
+function entryPoints(entry) {
+  return Math.round(POINTS[entry.mode] * completion(entry));
+}
+
 function markDone() {
   if (todaysEntry()) return;   // already logged today, so do nothing
+  const session = getTodaysSession();
+  const planned = plannedIds(session, state.mode);
+  const draft = loadDraft();
+  if (countDone(planned, draft.results) === 0) return;   // need at least one tick
+  // Keep only the results of exercises planned for this mode.
+  const results = {};
+  planned.forEach(id => {
+    if (draft.results[id]) results[id] = getResult(draft, id);
+  });
   const log = loadLog();
-  log.push({ date: todayKey(), sessionId: getTodaysSession().id, mode: state.mode });
+  log.push({ date: todayKey(), sessionId: session.id, mode: state.mode, planned, results });
   saveLog(log);
+  try {
+    localStorage.removeItem(DRAFT_KEY);   // today's draft is now in the log
+  } catch (e) { /* not critical */ }
   render();
 }
 
@@ -236,9 +274,16 @@ function parseDateKey(key) {
   return new Date(y, m - 1, d);
 }
 
+// Switch an entry between mini and full. If the entry has a "planned" list,
+// recompute it for the new mode; existing results are kept as they are.
 function switchMode(date) {
-  const log = loadLog().map(e =>
-    e.date === date ? { ...e, mode: e.mode === "mini" ? "full" : "mini" } : e);
+  const log = loadLog().map(e => {
+    if (e.date !== date) return e;
+    const mode = e.mode === "mini" ? "full" : "mini";
+    const session = SESSIONS.find(s => s.id === e.sessionId);
+    if (!e.planned || !session) return { ...e, mode };
+    return { ...e, mode, planned: plannedIds(session, mode) };
+  });
   saveLog(log);
   render();
 }
@@ -284,11 +329,13 @@ function renderLog() {
         const session = SESSIONS.find(s => s.id === entry.sessionId);
         const day = parseDateKey(entry.date)
           .toLocaleDateString(LOCALE, { weekday: "short", month: "short", day: "numeric" });
-        const pts = POINTS[entry.mode];
+        const pts = entryPoints(entry);
+        const pct = completion(entry);
+        const pctText = pct < 1 ? `, ${Math.round(pct * 100)}%` : "";   // only for partial sessions
         const other = entry.mode === "mini" ? "full" : "mini";
         return `<li>
           <strong>${day}</strong>
-          <span>${session ? session.name : entry.sessionId}, ${entry.mode}, ${pts} ${pts === 1 ? "point" : "points"}</span>
+          <span>${session ? session.name : entry.sessionId}, ${entry.mode}${pctText}, ${pts} ${pts === 1 ? "point" : "points"}</span>
           <div class="row-actions">
             <button data-action="switch" data-date="${entry.date}">Switch to ${other}</button>
             <button data-action="delete" data-date="${entry.date}">Delete</button>
@@ -315,7 +362,7 @@ function showView(name) {
 // ---------- Drawing the page ----------
 function render() {
   const session = getTodaysSession();
-  const ids = state.mode === "mini" ? session.exercises.slice(0, MINI_COUNT) : session.exercises;
+  const ids = plannedIds(session, state.mode);
 
   document.getElementById("date").textContent =
     new Date().toLocaleDateString(LOCALE, { weekday: "long", month: "long", day: "numeric" });
@@ -335,8 +382,10 @@ function render() {
   // Done button state
   const entry = todaysEntry();
   const doneBtn = document.getElementById("btn-done");
-  doneBtn.disabled = Boolean(entry);
-  doneBtn.textContent = entry ? "Done for today" : "Mark as done";
+  // Enabled once at least one exercise of the current mode is ticked.
+  const ticked = countDone(ids, draft.results);
+  doneBtn.disabled = Boolean(entry) || ticked === 0;
+  doneBtn.textContent = entry ? "Done for today" : `Finish workout, ${ticked} of ${ids.length}`;
   document.getElementById("status").textContent =
     entry ? `You logged a ${entry.mode} session. Need to change it? Open the Log tab.` : "";
 
@@ -349,9 +398,9 @@ function render() {
   }
   document.getElementById("streak").textContent = streakText;
 
-  // Points are calculated from each entry's mode every time (not stored),
+  // Points are calculated from each entry's mode and completion every time (not stored),
   // so if you change POINTS above, your whole history updates automatically.
-  const points = log.reduce((sum, entry) => sum + POINTS[entry.mode], 0);
+  const points = log.reduce((sum, entry) => sum + entryPoints(entry), 0);
   const sessions = log.length === 1 ? "1 session" : `${log.length} sessions`;
   document.getElementById("total").textContent = `${sessions}, ${points} points`;
 
