@@ -13,24 +13,47 @@
 </head>
 <body>
   <main>
-    <p id="date"></p>
-    <h1 id="session-name"></h1>
-    <p id="scheme"></p>
-
     <div class="toggle">
-      <button id="btn-mini" class="active">Mini, 7 min</button>
-      <button id="btn-full">Full, 40 min</button>
+      <button id="tab-today" class="active">Today</button>
+      <button id="tab-log">Log</button>
     </div>
 
-    <ul id="exercise-list"></ul>
+    <section id="view-today">
+      <p id="date"></p>
+      <h1 id="session-name"></h1>
+      <p id="scheme"></p>
 
-    <button id="btn-done">Mark as done</button>
-    <p id="streak"></p>
-    <p id="status"></p>
-    <p id="total"></p>
+      <div class="toggle">
+        <button id="btn-mini" class="active">Mini, 7 min</button>
+        <button id="btn-full">Full, 40 min</button>
+      </div>
 
-    <label for="goal">Your goal</label>
-    <select id="goal"></select>
+      <ul id="exercise-list"></ul>
+
+      <button id="btn-done">Mark as done</button>
+      <p id="streak"></p>
+      <p id="status"></p>
+      <p id="total"></p>
+
+      <label for="goal">Your goal</label>
+      <select id="goal"></select>
+    </section>
+
+    <section id="view-log" hidden>
+      <h1>Log</h1>
+      <ul id="log-list"></ul>
+
+      <h2>Add a missed day</h2>
+      <p id="missed-note"></p>
+      <div id="missed-form">
+        <select id="missed-day" aria-label="Day"></select>
+        <select id="missed-mode" aria-label="Session type">
+          <option value="mini">Mini</option>
+          <option value="full">Full</option>
+        </select>
+        <button id="btn-missed">Add session</button>
+      </div>
+    </section>
   </main>
 
   <!-- Order matters: data first, then the logic that uses it -->

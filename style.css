@@ -72,3 +72,19 @@ select {
   border: 2px solid var(--line); border-radius: 10px;
 }
 select:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+[hidden] { display: none !important; }
+h2 { font-size: 1.2rem; margin: 32px 0 6px; }
+#missed-note { margin: 0 0 10px; color: var(--muted); }
+
+.row-actions { display: flex; gap: 8px; margin-top: 10px; }
+.row-actions button, #btn-missed {
+  flex: 1; min-height: 44px; font: inherit; font-weight: 600;
+  color: var(--ink); background: transparent;
+  border: 2px solid var(--line); border-radius: 10px;
+}
+.row-actions button:focus-visible, #btn-missed:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+#btn-missed { flex: 1 1 100%; background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+
+#missed-form { display: flex; flex-wrap: wrap; gap: 8px; }
+#missed-form select { flex: 1 1 140px; width: auto; }
