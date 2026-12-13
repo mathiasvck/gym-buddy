@@ -79,9 +79,10 @@ function calcStreak(log) {
 // ---------- Draft: today's weights and reps ----------
 // Saved under DRAFT_KEY so a page refresh doesn't lose anything. Looks like:
 // { date: "2026-12-13",
-//   results: { "goblet-squat": { locked: true, sets: [ { weight: 20, reps: 10, seconds: null } ] } } }
+//   results: { "goblet-squat": { done: true, sets: [ { type: "normal", weight: 20, reps: 10, seconds: null } ] } } }
 // "sets" is a LIST even though the screen shows one set for now,
 // so we can add more sets later without changing this format.
+// Every set's "type" is "normal" for now; other kinds (warm-up, drop set...) come later.
 function loadDraft() {
   let draft = null;
   try {
@@ -100,10 +101,17 @@ function saveDraft(draft) {
   } catch (e) { /* not critical: values just won't survive a refresh */ }
 }
 
-// The result for one exercise. If nothing is saved yet, an empty unlocked one.
+// The result for one exercise. If nothing is saved yet, an empty, not-done one.
 function getResult(draft, exerciseId) {
-  return draft.results[exerciseId] ||
-    { locked: false, sets: [{ weight: null, reps: null, seconds: null }] };
+  const result = draft.results[exerciseId] ||
+    { done: false, sets: [{ type: "normal", weight: null, reps: null, seconds: null }] };
+  // Drafts saved before the rename used "locked" and had no set "type": upgrade them.
+  if ("locked" in result) {
+    result.done = Boolean(result.locked);
+    delete result.locked;
+  }
+  result.sets.forEach(set => { if (!set.type) set.type = "normal"; });
+  return result;
 }
 
 // Turn what was typed into a number, or null if it's empty or not a number.
@@ -130,70 +138,64 @@ const FIELD_INFO = {
   seconds: { label: "Seconds",     inputmode: "numeric" },
 };
 
-// Called on every keystroke: store the typed value right away (still unlocked),
+// True when every field this exercise needs has a number above 0.
+function isComplete(exerciseId, set) {
+  return fieldsFor(findExercise(exerciseId).track).every(field => set[field] > 0);
+}
+
+function tickButton(exerciseId) {
+  return document.querySelector(`button[data-action="tick"][data-id="${exerciseId}"]`);
+}
+
+// Called on every keystroke: store the typed value right away,
 // so it survives switching Mini/Full and a page refresh.
+// We don't redraw the list here (that would kick the cursor out of the field),
+// we only switch the tick button on or off.
 function updateDraftValue(exerciseId, field, text) {
   const draft = loadDraft();
   const result = getResult(draft, exerciseId);
+  if (result.done) return;   // read-only while ticked
   result.sets[0][field] = toNumber(text);
   draft.results[exerciseId] = result;
   saveDraft(draft);
+  const tick = tickButton(exerciseId);
+  if (tick) tick.disabled = !isComplete(exerciseId, result.sets[0]);
 }
 
-// "Lock in": only if every needed field has a number above 0.
-function lockIn(exerciseId) {
+// The tick button: mark done (inputs become read-only), or untick to edit again.
+// Ticking only works when every needed field is filled in.
+function toggleDone(exerciseId) {
   const draft = loadDraft();
   const result = getResult(draft, exerciseId);
-  const set = result.sets[0];
-  const missing = fieldsFor(findExercise(exerciseId).track)
-    .find(field => !(set[field] > 0));
-  if (missing) {
-    // Put the cursor in the first empty field so it's clear what's missing.
-    document.querySelector(`input[data-id="${exerciseId}"][data-field="${missing}"]`).focus();
-    return;
-  }
-  result.locked = true;
+  if (!result.done && !isComplete(exerciseId, result.sets[0])) return;
+  result.done = !result.done;
   draft.results[exerciseId] = result;
   saveDraft(draft);
   render();
+  // The list was redrawn, so put focus back on the same tick button.
+  const tick = tickButton(exerciseId);
+  if (tick) tick.focus();
 }
 
-// "Edit": unlock again. The numbers stay, so you only fix what's wrong.
-function unlock(exerciseId) {
-  const draft = loadDraft();
-  const result = getResult(draft, exerciseId);
-  result.locked = false;
-  draft.results[exerciseId] = result;
-  saveDraft(draft);
-  render();
-}
-
-// The HTML under one exercise: either input fields + "Lock in",
-// or the saved numbers + "Edit".
+// The HTML under one exercise: its input fields plus one tick button.
+// When done, the inputs are read-only and dimmed.
 function trackerHtml(ex, draft) {
   const result = getResult(draft, ex.id);
   const set = result.sets[0];
-
-  if (result.locked) {
-    let saved = `${set.reps} reps`;
-    if (ex.track === "weight") saved = `${set.weight} kg × ${set.reps} reps`;
-    if (ex.track === "time") saved = `${set.seconds} sec`;
-    return `<div class="tracker">
-      <p class="tracker-saved">${saved}</p>
-      <button class="btn-edit" data-action="edit" data-id="${ex.id}">Edit</button>
-    </div>`;
-  }
+  const done = result.done;
 
   const inputs = fieldsFor(ex.track).map(field => `
     <label class="field">${FIELD_INFO[field].label}
       <input type="text" inputmode="${FIELD_INFO[field].inputmode}" autocomplete="off"
-             data-id="${ex.id}" data-field="${field}"
+             data-id="${ex.id}" data-field="${field}" ${done ? "readonly" : ""}
              value="${set[field] === null ? "" : set[field]}">
     </label>`).join("");
 
-  return `<div class="tracker">
+  const disabled = !done && !isComplete(ex.id, set);
+  return `<div class="tracker${done ? " is-done" : ""}">
     ${inputs}
-    <button class="btn-lock" data-action="lock" data-id="${ex.id}">Lock in</button>
+    <button class="btn-tick" data-action="tick" data-id="${ex.id}"
+            aria-pressed="${done}" aria-label="${ex.name} done" ${disabled ? "disabled" : ""}>✓</button>
   </div>`;
 }
 
@@ -380,7 +382,7 @@ document.getElementById("log-list").addEventListener("click", e => {
   if (btn.dataset.action === "delete" && confirm("Delete this session?")) deleteEntry(btn.dataset.date);
 });
 
-// Same trick for the exercise list: save each keystroke, and handle Lock in / Edit.
+// Same trick for the exercise list: save each keystroke, and handle the tick buttons.
 const exerciseList = document.getElementById("exercise-list");
 exerciseList.addEventListener("input", e => {
   if (e.target.dataset.field) updateDraftValue(e.target.dataset.id, e.target.dataset.field, e.target.value);
@@ -388,12 +390,12 @@ exerciseList.addEventListener("input", e => {
 exerciseList.addEventListener("click", e => {
   const btn = e.target.closest("button");
   if (!btn) return;
-  if (btn.dataset.action === "lock") lockIn(btn.dataset.id);
-  if (btn.dataset.action === "edit") unlock(btn.dataset.id);
+  if (btn.dataset.action === "tick") toggleDone(btn.dataset.id);
 });
-// Pressing Enter (or "Go" on a phone keypad) in a field = Lock in.
+// Pressing Enter (or "Go" on a phone keypad) in an editable field = tick,
+// if everything is filled in. Enter in a read-only field does nothing.
 exerciseList.addEventListener("keydown", e => {
-  if (e.key === "Enter" && e.target.dataset.field) lockIn(e.target.dataset.id);
+  if (e.key === "Enter" && e.target.dataset.field && !e.target.readOnly) toggleDone(e.target.dataset.id);
 });
 
 render();

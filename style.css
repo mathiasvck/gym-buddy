@@ -108,5 +108,14 @@ h2 { font-size: 1.2rem; margin: 32px 0 6px; }
   background: transparent; color: var(--ink);
 }
 .tracker button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
-.tracker .btn-lock { flex: 1 1 100%; background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
-.tracker-saved { flex: 1; margin: 0; align-self: center; font-size: 1.15rem; font-weight: 700; }
+/* Tick button: outlined when not done, filled when done, faded until the fields are filled. */
+.tracker .btn-tick {
+  flex: 0 0 48px; width: 48px; padding: 0;
+  font-size: 1.4rem; line-height: 1;
+  border-color: var(--accent); color: var(--accent);
+}
+.tracker .btn-tick[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); }
+.tracker .btn-tick:disabled { border-color: var(--line); color: var(--muted); opacity: 0.5; }
+/* Done: inputs are read-only and dimmed. */
+.tracker.is-done .field { opacity: 0.55; }
+.tracker.is-done .field input { background: transparent; border-style: dashed; }
