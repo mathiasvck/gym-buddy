@@ -116,6 +116,9 @@ h2 { font-size: 1.2rem; margin: 32px 0 6px; }
 }
 .tracker .btn-tick[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); }
 .tracker .btn-tick:disabled { border-color: var(--line); color: var(--muted); opacity: 0.5; }
+/* "Last time: ..." hint under an exercise, and last time's numbers prefilled in the fields. */
+li .last-time { margin-top: 4px; font-size: 0.9rem; }
+.field input.prefilled { color: var(--muted); font-weight: 400; }
 /* Done: inputs are read-only and dimmed. */
 .tracker.is-done .field { opacity: 0.55; }
 .tracker.is-done .field input { background: transparent; border-style: dashed; }

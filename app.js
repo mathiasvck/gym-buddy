@@ -150,15 +150,62 @@ function tickButton(exerciseId) {
   return document.querySelector(`button[data-action="tick"][data-id="${exerciseId}"]`);
 }
 
+// ---------- History: what you did for an exercise on earlier days ----------
+// Returns every logged result for one exercise, NEWEST FIRST, like:
+//   [ { date: "2026-12-04", sets: [ { type: "normal", weight: 20, reps: 10, seconds: null } ] }, ... ]
+// Only entries where the exercise was ticked "done" count; skipped or
+// half-typed exercises are left out. Old entries without "results" are skipped too.
+function getExerciseHistory(exerciseId) {
+  return loadLog()
+    .filter(entry => entry.results && entry.results[exerciseId] && entry.results[exerciseId].done)
+    .sort((a, b) => b.date.localeCompare(a.date))   // "YYYY-MM-DD" sorts correctly as text
+    .map(entry => ({ date: entry.date, sets: entry.results[exerciseId].sets }));
+}
+
+// The first set from the most recent time this exercise was done, or null.
+function lastSet(exerciseId) {
+  const last = getExerciseHistory(exerciseId)[0];
+  return last && last.sets && last.sets[0] ? { date: last.date, set: last.sets[0] } : null;
+}
+
+// "Last time: 20 kg × 10 (Fri 4 Dec)" under an exercise, or nothing without history.
+function lastTimeHtml(ex) {
+  const last = lastSet(ex.id);
+  if (!last) return "";
+  const s = last.set;
+  let text = `${s.reps} reps`;
+  if (ex.track === "weight") text = `${s.weight} kg × ${s.reps}`;
+  if (ex.track === "time") text = `${s.seconds} sec`;
+  const day = parseDateKey(last.date)
+    .toLocaleDateString(LOCALE, { weekday: "short", day: "numeric", month: "short" });
+  return `<span class="last-time">Last time: ${text} (${day})</span>`;
+}
+
+// Autofill: if this exercise has nothing in today's draft yet, the numbers to
+// show from last time (first set), or null. These are only SHOWN, not saved:
+// they go into the draft when you edit a field or tick the exercise.
+function prefillFor(exerciseId, result) {
+  if (result.done) return null;
+  const fields = fieldsFor(findExercise(exerciseId).track);
+  if (fields.some(field => result.sets[0][field] !== null)) return null;   // never overwrite the draft
+  const last = lastSet(exerciseId);
+  return last ? last.set : null;
+}
+
 // Called on every keystroke: store the typed value right away,
 // so it survives switching Mini/Full and a page refresh.
+// We store EVERY field of the exercise as it is on screen, so prefilled
+// numbers in the other fields become real values the moment you edit one.
 // We don't redraw the list here (that would kick the cursor out of the field),
 // we only switch the tick button on or off.
-function updateDraftValue(exerciseId, field, text) {
+function updateDraftValue(exerciseId) {
   const draft = loadDraft();
   const result = getResult(draft, exerciseId);
   if (result.done) return;   // read-only while ticked
-  result.sets[0][field] = toNumber(text);
+  document.querySelectorAll(`input[data-id="${exerciseId}"][data-field]`).forEach(input => {
+    result.sets[0][input.dataset.field] = toNumber(input.value);
+    input.classList.remove("prefilled");   // edited: no longer shown lighter
+  });
   draft.results[exerciseId] = result;
   saveDraft(draft);
   const tick = tickButton(exerciseId);
@@ -170,6 +217,12 @@ function updateDraftValue(exerciseId, field, text) {
 function toggleDone(exerciseId) {
   const draft = loadDraft();
   const result = getResult(draft, exerciseId);
+  // Ticking a prefilled exercise: last time's numbers become today's.
+  const prefill = prefillFor(exerciseId, result);
+  if (prefill) {
+    fieldsFor(findExercise(exerciseId).track)
+      .forEach(field => { result.sets[0][field] = prefill[field] ?? null; });
+  }
   if (!result.done && !isComplete(exerciseId, result.sets[0])) return;
   result.done = !result.done;
   draft.results[exerciseId] = result;
@@ -182,18 +235,25 @@ function toggleDone(exerciseId) {
 
 // The HTML under one exercise: its input fields plus one tick button.
 // When done, the inputs are read-only and dimmed.
+// Prefilled values (from last time) get the "prefilled" class: shown lighter.
 function trackerHtml(ex, draft) {
   const result = getResult(draft, ex.id);
-  const set = result.sets[0];
   const done = result.done;
+  const prefill = prefillFor(ex.id, result);
+  const set = prefill || result.sets[0];   // what to show in the fields
 
-  const inputs = fieldsFor(ex.track).map(field => `
+  const inputs = fieldsFor(ex.track).map(field => {
+    const value = set[field] ?? null;
+    const cls = prefill && value !== null ? ` class="prefilled"` : "";
+    return `
     <label class="field">${FIELD_INFO[field].label}
-      <input type="text" inputmode="${FIELD_INFO[field].inputmode}" autocomplete="off"
+      <input type="text" inputmode="${FIELD_INFO[field].inputmode}" autocomplete="off"${cls}
              data-id="${ex.id}" data-field="${field}" ${done ? "readonly" : ""}
-             value="${set[field] === null ? "" : set[field]}">
-    </label>`).join("");
+             value="${value === null ? "" : value}">
+    </label>`;
+  }).join("");
 
+  // A prefilled exercise counts as filled in, so it can be ticked in one tap.
   const disabled = !done && !isComplete(ex.id, set);
   return `<div class="tracker${done ? " is-done" : ""}">
     ${inputs}
@@ -373,7 +433,7 @@ function render() {
   const draft = loadDraft();
   document.getElementById("exercise-list").innerHTML = ids
     .map(findExercise)
-    .map(ex => `<li><strong>${ex.name}</strong><span>${ex.muscle}</span>${trackerHtml(ex, draft)}</li>`)
+    .map(ex => `<li><strong>${ex.name}</strong><span>${ex.muscle}</span>${lastTimeHtml(ex)}${trackerHtml(ex, draft)}</li>`)
     .join("");
 
   document.getElementById("btn-mini").classList.toggle("active", state.mode === "mini");
@@ -434,7 +494,7 @@ document.getElementById("log-list").addEventListener("click", e => {
 // Same trick for the exercise list: save each keystroke, and handle the tick buttons.
 const exerciseList = document.getElementById("exercise-list");
 exerciseList.addEventListener("input", e => {
-  if (e.target.dataset.field) updateDraftValue(e.target.dataset.id, e.target.dataset.field, e.target.value);
+  if (e.target.dataset.field) updateDraftValue(e.target.dataset.id);
 });
 exerciseList.addEventListener("click", e => {
   const btn = e.target.closest("button");
