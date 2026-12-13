@@ -88,3 +88,25 @@ h2 { font-size: 1.2rem; margin: 32px 0 6px; }
 
 #missed-form { display: flex; flex-wrap: wrap; gap: 8px; }
 #missed-form select { flex: 1 1 140px; width: auto; }
+
+/* ---------- Weight/reps tracker under each exercise ---------- */
+.tracker { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; margin-top: 10px; }
+/* .field overrides the general "label" style above (which has big margins) */
+.field {
+  flex: 1 1 100px; display: flex; flex-direction: column; gap: 4px;
+  margin: 0; font-size: 0.9rem; color: var(--muted);
+}
+.field input {
+  width: 100%; min-height: 48px; padding: 0 12px;
+  font: inherit; font-size: 1.15rem; color: var(--ink); background: var(--bg);
+  border: 2px solid var(--line); border-radius: 10px;
+}
+.field input:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.tracker button {
+  min-height: 48px; padding: 0 18px; font: inherit; font-weight: 600;
+  border: 2px solid var(--line); border-radius: 10px;
+  background: transparent; color: var(--ink);
+}
+.tracker button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.tracker .btn-lock { flex: 1 1 100%; background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.tracker-saved { flex: 1; margin: 0; align-self: center; font-size: 1.15rem; font-weight: 700; }

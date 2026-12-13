@@ -4,6 +4,7 @@ const MINI_COUNT = 3;                       // exercises in a mini session
 const LOCALE = "en-GB";                      // language for all dates (try "en-US" for Dec 13 style)
 const STORAGE_KEY = "gymbuddy.log";
 const GOAL_KEY = "gymbuddy.goal";
+const DRAFT_KEY = "gymbuddy.draft";         // today's weights/reps, before the session is logged
 const POINTS = { mini: 1, full: 3 };        // a full session counts 3x a mini. Change freely!
 
 const state = { mode: "mini" };             // "mini" or "full"
@@ -73,6 +74,127 @@ function calcStreak(log) {
     d.setDate(d.getDate() - 1);   // step back one calendar day
   }
   return streak;
+}
+
+// ---------- Draft: today's weights and reps ----------
+// Saved under DRAFT_KEY so a page refresh doesn't lose anything. Looks like:
+// { date: "2026-12-13",
+//   results: { "goblet-squat": { locked: true, sets: [ { weight: 20, reps: 10, seconds: null } ] } } }
+// "sets" is a LIST even though the screen shows one set for now,
+// so we can add more sets later without changing this format.
+function loadDraft() {
+  let draft = null;
+  try {
+    draft = JSON.parse(localStorage.getItem(DRAFT_KEY));
+  } catch (e) { /* unreadable: start fresh below */ }
+  // No draft, or it's from another day? Then start a new, empty one for today.
+  if (!draft || draft.date !== todayKey() || !draft.results) {
+    draft = { date: todayKey(), results: {} };
+  }
+  return draft;
+}
+
+function saveDraft(draft) {
+  try {
+    localStorage.setItem(DRAFT_KEY, JSON.stringify(draft));
+  } catch (e) { /* not critical: values just won't survive a refresh */ }
+}
+
+// The result for one exercise. If nothing is saved yet, an empty unlocked one.
+function getResult(draft, exerciseId) {
+  return draft.results[exerciseId] ||
+    { locked: false, sets: [{ weight: null, reps: null, seconds: null }] };
+}
+
+// Turn what was typed into a number, or null if it's empty or not a number.
+// Accepts a comma too ("22,5"), because many phone keypads show one.
+function toNumber(text) {
+  const cleaned = String(text).trim().replace(",", ".");
+  if (cleaned === "") return null;
+  const n = Number(cleaned);
+  return Number.isFinite(n) ? n : null;
+}
+
+// Which fields an exercise needs, based on its "track" type.
+function fieldsFor(track) {
+  if (track === "weight") return ["weight", "reps"];
+  if (track === "time") return ["seconds"];
+  return ["reps"];   // "reps"
+}
+
+// Text and keypad for each field. "decimal" shows a keypad WITH a dot/comma
+// (for 22.5 kg), "numeric" shows only digits.
+const FIELD_INFO = {
+  weight:  { label: "Weight (kg)", inputmode: "decimal" },
+  reps:    { label: "Reps",        inputmode: "numeric" },
+  seconds: { label: "Seconds",     inputmode: "numeric" },
+};
+
+// Called on every keystroke: store the typed value right away (still unlocked),
+// so it survives switching Mini/Full and a page refresh.
+function updateDraftValue(exerciseId, field, text) {
+  const draft = loadDraft();
+  const result = getResult(draft, exerciseId);
+  result.sets[0][field] = toNumber(text);
+  draft.results[exerciseId] = result;
+  saveDraft(draft);
+}
+
+// "Lock in": only if every needed field has a number above 0.
+function lockIn(exerciseId) {
+  const draft = loadDraft();
+  const result = getResult(draft, exerciseId);
+  const set = result.sets[0];
+  const missing = fieldsFor(findExercise(exerciseId).track)
+    .find(field => !(set[field] > 0));
+  if (missing) {
+    // Put the cursor in the first empty field so it's clear what's missing.
+    document.querySelector(`input[data-id="${exerciseId}"][data-field="${missing}"]`).focus();
+    return;
+  }
+  result.locked = true;
+  draft.results[exerciseId] = result;
+  saveDraft(draft);
+  render();
+}
+
+// "Edit": unlock again. The numbers stay, so you only fix what's wrong.
+function unlock(exerciseId) {
+  const draft = loadDraft();
+  const result = getResult(draft, exerciseId);
+  result.locked = false;
+  draft.results[exerciseId] = result;
+  saveDraft(draft);
+  render();
+}
+
+// The HTML under one exercise: either input fields + "Lock in",
+// or the saved numbers + "Edit".
+function trackerHtml(ex, draft) {
+  const result = getResult(draft, ex.id);
+  const set = result.sets[0];
+
+  if (result.locked) {
+    let saved = `${set.reps} reps`;
+    if (ex.track === "weight") saved = `${set.weight} kg × ${set.reps} reps`;
+    if (ex.track === "time") saved = `${set.seconds} sec`;
+    return `<div class="tracker">
+      <p class="tracker-saved">${saved}</p>
+      <button class="btn-edit" data-action="edit" data-id="${ex.id}">Edit</button>
+    </div>`;
+  }
+
+  const inputs = fieldsFor(ex.track).map(field => `
+    <label class="field">${FIELD_INFO[field].label}
+      <input type="text" inputmode="${FIELD_INFO[field].inputmode}" autocomplete="off"
+             data-id="${ex.id}" data-field="${field}"
+             value="${set[field] === null ? "" : set[field]}">
+    </label>`).join("");
+
+  return `<div class="tracker">
+    ${inputs}
+    <button class="btn-lock" data-action="lock" data-id="${ex.id}">Lock in</button>
+  </div>`;
 }
 
 function todaysEntry() {
@@ -199,9 +321,10 @@ function render() {
   document.getElementById("scheme").textContent = schemeText();
   document.getElementById("goal").value = currentGoal().id;
 
+  const draft = loadDraft();
   document.getElementById("exercise-list").innerHTML = ids
     .map(findExercise)
-    .map(ex => `<li><strong>${ex.name}</strong><span>${ex.muscle}</span></li>`)
+    .map(ex => `<li><strong>${ex.name}</strong><span>${ex.muscle}</span>${trackerHtml(ex, draft)}</li>`)
     .join("");
 
   document.getElementById("btn-mini").classList.toggle("active", state.mode === "mini");
@@ -255,6 +378,22 @@ document.getElementById("log-list").addEventListener("click", e => {
   if (!btn) return;
   if (btn.dataset.action === "switch") switchMode(btn.dataset.date);
   if (btn.dataset.action === "delete" && confirm("Delete this session?")) deleteEntry(btn.dataset.date);
+});
+
+// Same trick for the exercise list: save each keystroke, and handle Lock in / Edit.
+const exerciseList = document.getElementById("exercise-list");
+exerciseList.addEventListener("input", e => {
+  if (e.target.dataset.field) updateDraftValue(e.target.dataset.id, e.target.dataset.field, e.target.value);
+});
+exerciseList.addEventListener("click", e => {
+  const btn = e.target.closest("button");
+  if (!btn) return;
+  if (btn.dataset.action === "lock") lockIn(btn.dataset.id);
+  if (btn.dataset.action === "edit") unlock(btn.dataset.id);
+});
+// Pressing Enter (or "Go" on a phone keypad) in a field = Lock in.
+exerciseList.addEventListener("keydown", e => {
+  if (e.key === "Enter" && e.target.dataset.field) lockIn(e.target.dataset.id);
 });
 
 render();
