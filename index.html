@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Gym Buddy</title>
+  <meta name="theme-color" content="#1f5f8b">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Gym Buddy">
+  <link rel="apple-touch-icon" href="icon-180.png">
+  <link rel="manifest" href="manifest.json">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main>
+    <p id="date"></p>
+    <h1 id="session-name"></h1>
+    <p id="scheme"></p>
+
+    <div class="toggle">
+      <button id="btn-mini" class="active">Mini, 7 min</button>
+      <button id="btn-full">Full, 40 min</button>
+    </div>
+
+    <ul id="exercise-list"></ul>
+
+    <button id="btn-done">Mark as done</button>
+    <p id="streak"></p>
+    <p id="status"></p>
+    <p id="total"></p>
+
+    <label for="goal">Your goal</label>
+    <select id="goal"></select>
+  </main>
+
+  <!-- Order matters: data first, then the logic that uses it -->
+  <script src="exercises.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
