@@ -54,6 +54,14 @@
         <button id="btn-missed">Add session</button>
       </div>
     </section>
+
+    <!-- History of one exercise, opened by tapping an exercise name on Today or Log -->
+    <section id="view-history" hidden>
+      <button id="btn-history-back" class="btn-back">‹ Back</button>
+      <h1 id="history-name" tabindex="-1"></h1>
+      <p id="history-muscle"></p>
+      <div id="history-body"></div>
+    </section>
   </main>
 
   <!-- Order matters: data first, then the logic that uses it -->

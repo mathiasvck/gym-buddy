@@ -11,6 +11,8 @@ const state = {
   mode: "mini",                             // "mini" or "full"
   openDates: new Set(),                     // Log rows that are expanded (by date), kept across re-renders
   savedDate: null,                          // Log row that was just saved, to show "Saved." once
+  view: "today",                            // "today", "log" or "history"
+  historyFrom: "today",                     // the view History's Back button returns to
 };
 
 // ---------- Saving and loading ----------
@@ -404,7 +406,8 @@ function logDetailsHtml(entry) {
     const name = ex ? ex.name : id;
     const result = entry.results[id];
     const set = result && result.done && result.sets && result.sets[0];
-    if (!set) return `<div class="log-ex"><strong>${name}</strong><span>skipped</span></div>`;
+    const title = ex ? exerciseNameButton(ex) : `<strong>${name}</strong>`;
+    if (!set) return `<div class="log-ex">${title}<span>skipped</span></div>`;
     if (!ex) return `<div class="log-ex"><strong>${name}</strong><span>done</span></div>`;
     editable = true;
     const inputs = fieldsFor(ex.track).map(field => `
@@ -414,7 +417,7 @@ function logDetailsHtml(entry) {
                value="${set[field] ?? ""}">
       </label>`).join("");
     return `<div class="log-ex">
-      <strong>${name}</strong><span>${setText(ex.track, set)}</span>
+      ${title}<span>${setText(ex.track, set)}</span>
       <div class="log-edit">${inputs}</div>
     </div>`;
   }).join("");
@@ -508,11 +511,135 @@ function renderLog() {
   document.getElementById("missed-form").hidden = options.length === 0;
 }
 
+// ---------- History screen: one exercise over time ----------
+const HISTORY_CHART_MAX = 20;   // the chart shows at most this many sessions
+
+// The number that decides which set is "best": weight, reps or seconds.
+// (fieldsFor lists the main field first: "weight", "reps" or "seconds".)
+function mainField(track) {
+  return fieldsFor(track)[0];
+}
+
+// The best set in a list of sets, or null if none has a number.
+// "weight": heaviest (more reps wins a tie). "reps": most reps. "time": longest.
+// Works on any number of sets, so it keeps working once a day can have several.
+function summarizeSets(sets, track) {
+  const field = mainField(track);
+  const valid = (sets || []).filter(set => set && set[field] > 0);
+  if (valid.length === 0) return null;
+  return valid.reduce((best, set) => {
+    if (set[field] > best[field]) return set;
+    if (track === "weight" && set[field] === best[field] && (set.reps || 0) > (best.reps || 0)) return set;
+    return best;
+  });
+}
+
+// "Fri 4 Dec" style, the same as on the Log tab.
+function historyDay(key) {
+  return parseDateKey(key).toLocaleDateString(LOCALE, { weekday: "short", day: "numeric", month: "short" });
+}
+
+// A small line chart (plain SVG): one point per session, oldest on the left,
+// using the best weight / reps / seconds of that session.
+function historyChartHtml(ex, history) {
+  const field = mainField(ex.track);
+  const unit = { weight: "kg", reps: "reps", seconds: "sec" }[field];
+  const points = history.slice(0, HISTORY_CHART_MAX).reverse()   // history is newest first
+    .map(h => ({ date: h.date, best: summarizeSets(h.sets, ex.track) }))
+    .filter(p => p.best)
+    .map(p => ({ date: p.date, value: p.best[field] }));
+  if (points.length < 2) return `<p class="history-note">Log this exercise at least twice to see a chart.</p>`;
+
+  // Drawing area inside a 320 x 160 box; the viewBox makes it scale to any width.
+  const W = 320, H = 160, left = 58, right = 14, top = 14, bottom = 30;
+  const values = points.map(p => p.value);
+  const min = Math.min(...values), max = Math.max(...values);
+  const x = i => left + i * (W - left - right) / (points.length - 1);
+  // All values equal? Then draw a flat line in the middle (and avoid dividing by 0).
+  const y = v => max === min ? top + (H - top - bottom) / 2
+                             : top + (max - v) / (max - min) * (H - top - bottom);
+  const r = n => Math.round(n * 10) / 10;   // shorter numbers in the SVG
+  const shortDay = key => parseDateKey(key).toLocaleDateString(LOCALE, { day: "numeric", month: "short" });
+  const first = points[0], last = points[points.length - 1];
+
+  const valueLabels = (max === min ? [max] : [max, min]).map(v => `
+    <line class="chart-grid" x1="${left}" x2="${W - right}" y1="${r(y(v))}" y2="${r(y(v))}"/>
+    <text class="chart-label" x="${left - 8}" y="${r(y(v)) + 4}" text-anchor="end">${v} ${unit}</text>`).join("");
+  const line = points.map((p, i) => `${r(x(i))},${r(y(p.value))}`).join(" ");
+  const dots = points.map((p, i) => `<circle class="chart-dot" cx="${r(x(i))}" cy="${r(y(p.value))}" r="3.5"/>`).join("");
+  const label = `Progress chart of best ${field === "seconds" ? "time" : field} per session, ` +
+    `${points.length} sessions from ${shortDay(first.date)} to ${shortDay(last.date)}. ` +
+    `First ${first.value} ${unit}, latest ${last.value} ${unit}, lowest ${min} ${unit}, highest ${max} ${unit}.`;
+
+  return `<svg class="history-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${label}">
+    ${valueLabels}
+    <polyline class="chart-line" points="${line}"/>
+    ${dots}
+    <text class="chart-label" x="${left}" y="${H - 10}" text-anchor="start">${shortDay(first.date)}</text>
+    <text class="chart-label" x="${W - right}" y="${H - 10}" text-anchor="end">${shortDay(last.date)}</text>
+  </svg>`;
+}
+
+// Fill the History screen for one exercise and show it.
+// "opener" is the button that was tapped, to put focus back on it after Back.
+function openHistory(exerciseId, opener) {
+  const ex = findExercise(exerciseId);
+  if (!ex) return;
+  if (state.view !== "history") {
+    state.historyFrom = state.view;          // where Back goes
+    state.historyScroll = window.scrollY;    // and where it was scrolled to
+  }
+  state.historyOpener = opener || null;
+
+  const history = getExerciseHistory(exerciseId);
+  document.getElementById("history-name").textContent = ex.name;
+  document.getElementById("history-muscle").textContent = ex.muscle;
+
+  let body = `<p class="history-note">No history yet. Finish a workout with this exercise to start.</p>`;
+  if (history.length > 0) {
+    const best = summarizeSets(history.flatMap(h => h.sets || []), ex.track);
+    const latest = summarizeSets(history[0].sets, ex.track);
+    const rows = history.map(h => {
+      const set = summarizeSets(h.sets, ex.track);
+      return `<li><strong>${historyDay(h.date)}</strong><span>${set ? setText(ex.track, set) : "done"}</span></li>`;
+    }).join("");
+    body = `
+      ${best ? `<p class="history-summary">Best: <strong>${setText(ex.track, best)}</strong></p>` : ""}
+      ${latest ? `<p class="history-summary">Latest: <strong>${setText(ex.track, latest)}</strong></p>` : ""}
+      ${historyChartHtml(ex, history)}
+      <h2>Past sessions</h2>
+      <ul id="history-list">${rows}</ul>`;
+  }
+  document.getElementById("history-body").innerHTML = body;
+
+  showView("history");
+  window.scrollTo(0, 0);
+  document.getElementById("history-name").focus();
+}
+
+// Back: return to the view the History screen was opened from, at the same spot.
+function closeHistory() {
+  showView(state.historyFrom || "today");
+  window.scrollTo(0, state.historyScroll || 0);
+  const opener = state.historyOpener;
+  if (opener && document.body.contains(opener)) opener.focus({ preventScroll: true });
+}
+
+// The exercise name as a button that opens its History screen.
+function exerciseNameButton(ex) {
+  return `<button class="ex-name" data-action="history" data-id="${ex.id}"
+            aria-label="${ex.name}, show history">${ex.name}<span class="ex-hint" aria-hidden="true">History ›</span></button>`;
+}
+
 function showView(name) {
+  state.view = name;
   document.getElementById("view-today").hidden = name !== "today";
   document.getElementById("view-log").hidden = name !== "log";
-  document.getElementById("tab-today").classList.toggle("active", name === "today");
-  document.getElementById("tab-log").classList.toggle("active", name === "log");
+  document.getElementById("view-history").hidden = name !== "history";
+  // The tab bar stays visible; on the History screen the tab you came from stays highlighted.
+  const tab = name === "history" ? state.historyFrom : name;
+  document.getElementById("tab-today").classList.toggle("active", tab === "today");
+  document.getElementById("tab-log").classList.toggle("active", tab === "log");
 }
 
 // ---------- Drawing the page ----------
@@ -529,7 +656,7 @@ function render() {
   const draft = loadDraft();
   document.getElementById("exercise-list").innerHTML = ids
     .map(findExercise)
-    .map(ex => `<li><strong>${ex.name}</strong><span>${ex.muscle}</span>${lastTimeHtml(ex)}${trackerHtml(ex, draft)}</li>`)
+    .map(ex => `<li>${exerciseNameButton(ex)}<span>${ex.muscle}</span>${lastTimeHtml(ex)}${trackerHtml(ex, draft)}</li>`)
     .join("");
 
   document.getElementById("btn-mini").classList.toggle("active", state.mode === "mini");
@@ -578,6 +705,7 @@ document.getElementById("goal").addEventListener("change", e => {
 document.getElementById("tab-today").addEventListener("click", () => showView("today"));
 document.getElementById("tab-log").addEventListener("click", () => showView("log"));
 document.getElementById("btn-missed").addEventListener("click", addMissedDay);
+document.getElementById("btn-history-back").addEventListener("click", closeHistory);
 
 // One listener on the whole list handles every row's buttons ("event delegation").
 document.getElementById("log-list").addEventListener("click", e => {
@@ -589,6 +717,7 @@ document.getElementById("log-list").addEventListener("click", e => {
     return;
   }
   if (btn.dataset.action === "toggle") toggleLogRow(btn.dataset.date);
+  if (btn.dataset.action === "history") openHistory(btn.dataset.id, btn);
   if (btn.dataset.action === "save") saveEntryNumbers(btn.dataset.date);
   if (btn.dataset.action === "switch") switchMode(btn.dataset.date);
   if (btn.dataset.action === "delete" && confirm("Delete this session?")) deleteEntry(btn.dataset.date);
@@ -607,6 +736,7 @@ exerciseList.addEventListener("click", e => {
   const btn = e.target.closest("button");
   if (!btn) return;
   if (btn.dataset.action === "tick") toggleDone(btn.dataset.id);
+  if (btn.dataset.action === "history") openHistory(btn.dataset.id, btn);
 });
 // Pressing Enter (or "Go" on a phone keypad) in an editable field = tick,
 // if everything is filled in. Enter in a read-only field does nothing.
