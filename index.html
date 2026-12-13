@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Gym Buddy</title>
-  <meta name="theme-color" content="#1f5f8b">
+  <meta name="theme-color" content="#2d7a4d">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="Gym Buddy">
   <link rel="apple-touch-icon" href="icon-180.png">
@@ -13,13 +13,21 @@
 </head>
 <body>
   <main>
-    <div class="toggle">
-      <button id="tab-today" class="active">Today</button>
-      <button id="tab-log">Log</button>
-      <button id="tab-exercises">Exercises</button>
-    </div>
+    <header class="app-header">
+      <span class="app-name">Gym Buddy</span>
+      <button id="btn-settings" class="btn-icon" aria-label="Settings">
+        <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+      </button>
+    </header>
 
     <section id="view-today">
+      <!-- Compact summary: streak and points side by side, status right under it -->
+      <div class="today-summary">
+        <p id="streak"></p>
+        <p id="total"></p>
+      </div>
+      <p id="status"></p>
+
       <p id="date"></p>
       <h1 id="session-name"></h1>
       <p id="scheme"></p>
@@ -31,13 +39,10 @@
 
       <ul id="exercise-list"></ul>
 
-      <button id="btn-done">Mark as done</button>
-      <p id="streak"></p>
-      <p id="status"></p>
-      <p id="total"></p>
-
-      <label for="goal">My goal</label>
-      <select id="goal"></select>
+      <!-- Fixed just above the tab bar; hidden together with the rest of Today on other views -->
+      <div class="finish-bar">
+        <button id="btn-done">Mark as done</button>
+      </div>
     </section>
 
     <section id="view-log" hidden>
@@ -72,7 +77,32 @@
       <p id="history-muscle"></p>
       <div id="history-body"></div>
     </section>
+
+    <!-- Settings, opened from the gear button in the header -->
+    <section id="view-settings" hidden>
+      <button id="btn-settings-back" class="btn-back">‹ Back</button>
+      <h1 id="settings-title" tabindex="-1">Settings</h1>
+
+      <label for="goal">My goal</label>
+      <select id="goal"></select>
+    </section>
   </main>
+
+  <!-- Bottom tab bar, fixed to the bottom of the screen -->
+  <nav class="tabbar" aria-label="Main">
+    <button id="tab-today" class="active">
+      <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>
+      <span>Today</span>
+    </button>
+    <button id="tab-log">
+      <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false"><path d="M9 6h12M9 12h12M9 18h12"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/></svg>
+      <span>Log</span>
+    </button>
+    <button id="tab-exercises">
+      <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false"><path d="M6.5 6.5v11M17.5 6.5v11M3 9.5v5M21 9.5v5M6.5 12h11"/></svg>
+      <span>Exercises</span>
+    </button>
+  </nav>
 
   <!-- Order matters: data first, then the logic that uses it -->
   <script src="exercises.js"></script>

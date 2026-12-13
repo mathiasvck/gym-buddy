@@ -11,7 +11,8 @@ const state = {
   mode: "mini",                             // "mini" or "full"
   openDates: new Set(),                     // Log rows that are expanded (by date), kept across re-renders
   savedDate: null,                          // Log row that was just saved, to show "Saved." once
-  view: "today",                            // "today", "log" or "history"
+  view: "today",                            // "today", "log", "exercises", "history" or "settings"
+  settingsFrom: "today",                    // the view Settings' Back button returns to
   historyFrom: "today",                     // the view History's Back button returns to
 };
 
@@ -695,11 +696,37 @@ function showView(name) {
   document.getElementById("view-log").hidden = name !== "log";
   document.getElementById("view-exercises").hidden = name !== "exercises";
   document.getElementById("view-history").hidden = name !== "history";
-  // The tab bar stays visible; on the History screen the tab you came from stays highlighted.
-  const tab = name === "history" ? state.historyFrom : name;
+  document.getElementById("view-settings").hidden = name !== "settings";
+  // The tab bar stays visible; on History and Settings the tab you came from stays highlighted.
+  let tab = name;
+  if (name === "history") tab = state.historyFrom;
+  if (name === "settings") tab = state.settingsFrom;
   document.getElementById("tab-today").classList.toggle("active", tab === "today");
   document.getElementById("tab-log").classList.toggle("active", tab === "log");
   document.getElementById("tab-exercises").classList.toggle("active", tab === "exercises");
+  ["today", "log", "exercises"].forEach(t => {
+    const btn = document.getElementById(`tab-${t}`);
+    if (tab === t) btn.setAttribute("aria-current", "page"); else btn.removeAttribute("aria-current");
+  });
+}
+
+// ---------- Settings screen ----------
+// Opened from the gear button; Back returns to the view it was opened from.
+function openSettings() {
+  if (state.view !== "settings") {
+    // From History, Back goes to the tab History was opened from.
+    state.settingsFrom = state.view === "history" ? state.historyFrom : state.view;
+    state.settingsScroll = state.view === "history" ? 0 : window.scrollY;
+  }
+  showView("settings");
+  window.scrollTo(0, 0);
+  document.getElementById("settings-title").focus();
+}
+
+function closeSettings() {
+  showView(state.settingsFrom || "today");
+  window.scrollTo(0, state.settingsScroll || 0);
+  document.getElementById("btn-settings").focus({ preventScroll: true });
 }
 
 // ---------- Drawing the page ----------
@@ -716,7 +743,7 @@ function render() {
   const draft = loadDraft();
   document.getElementById("exercise-list").innerHTML = ids
     .map(findExercise)
-    .map(ex => `<li>${exerciseNameButton(ex)}<span>${ex.muscle}</span>${lastTimeHtml(ex)}${trackerHtml(ex, draft)}</li>`)
+    .map(ex => `<li class="today-ex${getResult(draft, ex.id).done ? " is-done" : ""}">${exerciseNameButton(ex)}<span>${ex.muscle}</span>${lastTimeHtml(ex)}${trackerHtml(ex, draft)}</li>`)
     .join("");
 
   document.getElementById("btn-mini").classList.toggle("active", state.mode === "mini");
@@ -773,6 +800,8 @@ document.getElementById("exercise-groups").addEventListener("click", e => {
 });
 document.getElementById("btn-missed").addEventListener("click", addMissedDay);
 document.getElementById("btn-history-back").addEventListener("click", closeHistory);
+document.getElementById("btn-settings").addEventListener("click", openSettings);
+document.getElementById("btn-settings-back").addEventListener("click", closeSettings);
 
 // One listener on the whole list handles every row's buttons ("event delegation").
 document.getElementById("log-list").addEventListener("click", e => {

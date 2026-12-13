@@ -1,22 +1,27 @@
 :root {
-  --bg: #e9ecef;
+  --bg: #eef3ee;
   --surface: #ffffff;
-  --ink: #14202b;
-  --muted: #5b6b79;
-  --accent: #1f5f8b;
+  --ink: #16231b;
+  --muted: #52665a;
+  --accent: #2d7a4d;
   --accent-ink: #ffffff;
-  --line: #cfd6dc;
+  --line: #cfdad2;
+  /* Low-opacity accent for "done" rows; derived from --accent so it follows the theme. */
+  --accent-tint: color-mix(in srgb, var(--accent) 12%, var(--surface));
+  --tabbar-h: 64px;     /* tab bar height, without the iPhone home-indicator inset */
+  --finish-h: 80px;     /* finish bar height on Today */
   color-scheme: light dark;
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #12181e;
-    --surface: #1c252e;
-    --ink: #eef2f5;
-    --muted: #98a7b4;
-    --accent: #6fb3e0;
-    --accent-ink: #0c1318;
-    --line: #2c3945;
+    --bg: #0f1612;
+    --surface: #17211b;
+    --ink: #e8f0e9;
+    --muted: #9db3a3;
+    --accent: #6ccf98;
+    --accent-ink: #0a1a10;
+    --line: #27372d;
+    --accent-tint: color-mix(in srgb, var(--accent) 14%, var(--surface));
   }
 }
 
@@ -26,9 +31,80 @@ body {
   background: var(--bg);
   color: var(--ink);
   font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
-  padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom);
+  padding: env(safe-area-inset-top) 0 0;
 }
-main { max-width: 480px; margin: 0 auto; padding: 24px 20px 40px; }
+/* Bottom padding keeps content clear of the fixed tab bar and the home indicator. */
+main {
+  max-width: 480px; margin: 0 auto;
+  padding: 12px 16px calc(var(--tabbar-h) + 32px + env(safe-area-inset-bottom));
+}
+/* Today also has the finish bar above the tab bar. */
+#view-today { padding-bottom: var(--finish-h); }
+
+/* Any focusable thing without its own rule still gets an accent outline. */
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
+}
+
+/* ---------- Page header with the Settings gear ---------- */
+.app-header {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  margin-bottom: 8px;
+}
+.app-name { font-weight: 800; color: var(--muted); letter-spacing: 0.01em; }
+.btn-icon {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 48px; height: 48px; margin-right: -8px; padding: 0;
+  color: var(--ink); background: transparent; border: 0; border-radius: 12px; cursor: pointer;
+}
+.btn-icon svg, .tabbar svg {
+  fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;
+}
+
+/* ---------- Bottom tab bar ---------- */
+.tabbar {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 20;
+  display: flex; justify-content: center;
+  padding: 0 0 env(safe-area-inset-bottom);
+  background: var(--surface); border-top: 1px solid var(--line);
+}
+.tabbar button {
+  flex: 1; max-width: 160px; min-height: var(--tabbar-h);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+  padding: 6px 4px; font: inherit; font-size: 0.8rem; font-weight: 600;
+  color: var(--muted); background: transparent; border: 0; cursor: pointer;
+  position: relative;
+}
+.tabbar button.active { color: var(--accent); }
+/* A bar on top of the active tab, so it isn't marked by color alone. */
+.tabbar button.active::before {
+  content: ""; position: absolute; top: 0; left: 25%; right: 25%;
+  height: 3px; border-radius: 0 0 3px 3px; background: var(--accent);
+}
+.tabbar button.active svg { stroke-width: 2.5; }
+.tabbar button:focus-visible { outline: 3px solid var(--accent); outline-offset: -3px; border-radius: 8px; }
+
+/* ---------- Today: compact summary at the top ---------- */
+.today-summary { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 10px; }
+.today-summary p {
+  flex: 1 1 140px; margin: 0; padding: 10px 12px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 10px;
+}
+#streak { font-weight: 800; }
+#total { color: var(--muted); }
+#status { margin: 0 0 12px; color: var(--muted); }
+#status:empty { display: none; }
+
+/* ---------- Today: finish bar fixed above the tab bar ---------- */
+.finish-bar {
+  position: fixed; left: 0; right: 0; z-index: 19;
+  bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom));
+  padding: 10px 16px;
+  background: var(--bg); border-top: 1px solid var(--line);
+}
+.finish-bar #btn-done { display: block; max-width: 448px; margin: 0 auto; }
 
 #date { margin: 0; color: var(--muted); }
 h1 { font-size: 2.6rem; font-weight: 800; letter-spacing: -0.02em; margin: 4px 0 4px; }
@@ -40,7 +116,7 @@ h1 { font-size: 2.6rem; font-weight: 800; letter-spacing: -0.02em; margin: 4px 0
   border: 2px solid var(--line); border-radius: 10px;
   background: transparent; color: var(--ink);
 }
-.toggle button.active { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.toggle button.active { background: var(--ink); border-color: var(--ink); color: var(--bg); }
 .toggle button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 
 ul { list-style: none; margin: 0; padding: 0; }
@@ -53,17 +129,13 @@ li strong { font-size: 1.1rem; }
 li span { color: var(--muted); }
 
 #btn-done {
-  width: 100%; min-height: 56px; margin-top: 10px;
+  width: 100%; min-height: 56px;
   font: inherit; font-size: 1.1rem; font-weight: 700;
   border: 0; border-radius: 12px;
   background: var(--accent); color: var(--accent-ink);
 }
-#btn-done:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+#btn-done:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
 #btn-done:disabled { background: var(--surface); color: var(--muted); border: 2px solid var(--line); }
-#status { margin: 12px 0 0; }
-#total { margin: 6px 0 0; color: var(--muted); }
-
-#streak { margin: 18px 0 0; font-size: 1.3rem; font-weight: 800; }
 
 label { display: block; margin: 28px 0 6px; color: var(--muted); }
 select {
@@ -90,15 +162,17 @@ h2 { font-size: 1.2rem; margin: 32px 0 6px; }
 #missed-form select { flex: 1 1 140px; width: auto; }
 
 /* ---------- Weight/reps tracker under each exercise ---------- */
-.tracker { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; margin-top: 10px; }
+/* One line: the fields share the space, the tick button sits on the right. */
+.tracker { display: flex; flex-wrap: nowrap; align-items: flex-end; gap: 8px; margin-top: 10px; }
 /* .field overrides the general "label" style above (which has big margins) */
 .field {
-  flex: 1 1 100px; display: flex; flex-direction: column; gap: 4px;
+  flex: 1 1 100px; min-width: 0; display: flex; flex-direction: column; gap: 4px;
   margin: 0; font-size: 0.9rem; color: var(--muted);
 }
+/* 16px or more, or iPhone Safari zooms in when a field gets focus. */
 .field input {
   width: 100%; min-height: 48px; padding: 0 12px;
-  font: inherit; font-size: 1.15rem; color: var(--ink); background: var(--bg);
+  font: inherit; font-size: max(16px, 1.15rem); color: var(--ink); background: var(--bg);
   border: 2px solid var(--line); border-radius: 10px;
 }
 .field input:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
@@ -110,7 +184,7 @@ h2 { font-size: 1.2rem; margin: 32px 0 6px; }
 .tracker button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 /* Tick button: outlined when not done, filled when done, faded until the fields are filled. */
 .tracker .btn-tick {
-  flex: 0 0 48px; width: 48px; padding: 0;
+  flex: 0 0 48px; width: 48px; height: 48px; padding: 0; margin-left: auto;
   font-size: 1.4rem; line-height: 1;
   border-color: var(--accent); color: var(--accent);
 }
@@ -122,6 +196,11 @@ li .last-time { margin-top: 4px; font-size: 0.9rem; }
 /* Done: inputs are read-only and dimmed. */
 .tracker.is-done .field { opacity: 0.55; }
 .tracker.is-done .field input { background: transparent; border-style: dashed; }
+/* Done row: a light green tint and a check mark before the name. */
+li.today-ex.is-done { background: var(--accent-tint); border-color: var(--accent); }
+li.today-ex.is-done .ex-name { justify-content: flex-start; }
+li.today-ex.is-done .ex-name::before { content: "✓"; flex: none; color: var(--accent); font-weight: 800; }
+li.today-ex.is-done .ex-name .ex-hint { margin-left: auto; }
 
 /* ---------- Log: expandable rows ---------- */
 /* The top of each log row is a button that opens/closes the details. */
@@ -148,7 +227,7 @@ li[data-date] { cursor: pointer; }
   border: 2px solid var(--accent); border-radius: 10px;
   background: var(--accent); color: var(--accent-ink);
 }
-.btn-save:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+.btn-save:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
 .log-msg { margin: 8px 0 0; min-height: 1.2em; color: var(--muted); }
 
 /* ---------- Exercise names that open the History screen ---------- */
@@ -160,7 +239,11 @@ li[data-date] { cursor: pointer; }
   background: transparent; border: 0; cursor: pointer;
 }
 .log-ex .ex-name { font-size: 1rem; min-height: 32px; }
-.ex-name .ex-hint { flex: none; font-size: 0.85rem; font-weight: 600; color: var(--accent); }
+/* "History ›" as a small accent-colored pill, so it reads as tappable. */
+.ex-name .ex-hint {
+  flex: none; padding: 3px 10px; font-size: 0.85rem; font-weight: 700; color: var(--accent);
+  background: var(--surface); border: 1.5px solid color-mix(in srgb, var(--accent) 45%, transparent); border-radius: 999px;
+}
 .ex-name:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
 
 /* ---------- History screen ---------- */
@@ -210,3 +293,17 @@ li[data-date] { cursor: pointer; }
 .ex-row strong { font-size: 1.1rem; }
 .ex-row .ex-last { font-size: 0.9rem; }
 .ex-row:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+/* ---------- Hover (mouse and trackpad only) ---------- */
+/* Inside (hover: hover) so a tap on a phone doesn't leave a "stuck" hover state behind. */
+@media (hover: hover) {
+  .ex-name:hover .ex-hint { border-color: var(--accent); }
+  /* Tick: a light green fill when it can be ticked, a slightly deeper green when already done. */
+  .tracker .btn-tick:not(:disabled) { cursor: pointer; }
+  .tracker .btn-tick:not(:disabled):hover { background: var(--accent-tint); }
+  .tracker .btn-tick[aria-pressed="true"]:not(:disabled):hover {
+    background: color-mix(in srgb, var(--accent) 85%, var(--ink));
+  }
+  /* Tabs: inactive ones turn ink-colored on a light background; the active tab keeps its green. */
+  .tabbar button:not(.active):hover { color: var(--ink); background: var(--bg); }
+}
