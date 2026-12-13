@@ -1,0 +1,3 @@
+# Claude's local files, except the shared preview config
+.claude/*
+!.claude/launch.json
