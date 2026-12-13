@@ -631,15 +631,75 @@ function exerciseNameButton(ex) {
             aria-label="${ex.name}, show history">${ex.name}<span class="ex-hint" aria-hidden="true">History ›</span></button>`;
 }
 
+// ---------- Exercises tab: every exercise, grouped by session ----------
+// Groups in SESSIONS order; any exercise that is in no session goes into "Other".
+// Each exercise appears once (in the first session that lists it).
+// Built from EXERCISES and SESSIONS, so a new line in exercises.js shows up by itself.
+function exerciseGroups() {
+  const seen = new Set();
+  const groups = SESSIONS.map(session => ({
+    name: session.name,
+    exercises: session.exercises
+      .filter(id => !seen.has(id) && findExercise(id))
+      .map(id => { seen.add(id); return findExercise(id); }),
+  }));
+  groups.push({ name: "Other", exercises: EXERCISES.filter(ex => !seen.has(ex.id)) });
+  return groups.filter(group => group.exercises.length > 0);
+}
+
+// "Last: 22.5 kg x 10" from the most recent session, or "Not logged yet".
+function lastText(ex) {
+  const latest = getExerciseHistory(ex.id)[0];
+  const best = latest && summarizeSets(latest.sets, ex.track);
+  return best ? `Last: ${setText(ex.track, best)}` : "Not logged yet";
+}
+
+function renderExercises() {
+  document.getElementById("exercise-groups").innerHTML = exerciseGroups().map((group, i) => `
+    <div class="ex-group">
+      <h2 id="ex-group-${i}">${group.name}</h2>
+      <ul aria-labelledby="ex-group-${i}">${group.exercises.map(ex => `
+        <li data-search="${`${ex.name} ${ex.muscle}`.toLowerCase()}">
+          <button class="ex-row" data-action="history" data-id="${ex.id}">
+            <strong>${ex.name}</strong>
+            <span>${ex.muscle}</span>
+            <span class="ex-last">${lastText(ex)}</span>
+          </button>
+        </li>`).join("")}
+      </ul>
+    </div>`).join("");
+  filterExercises();   // keep the current search applied after a redraw
+}
+
+// Hide rows that don't match the search, and groups left empty.
+// Done on the page (no redraw), so typing in the search box is never interrupted.
+function filterExercises() {
+  const query = document.getElementById("exercise-search").value.trim().toLowerCase();
+  let shown = 0;
+  document.querySelectorAll("#exercise-groups .ex-group").forEach(group => {
+    let inGroup = 0;
+    group.querySelectorAll("li[data-search]").forEach(li => {
+      const match = li.dataset.search.includes(query);
+      li.hidden = !match;
+      if (match) inGroup++;
+    });
+    group.hidden = inGroup === 0;
+    shown += inGroup;
+  });
+  document.getElementById("exercise-empty").hidden = shown > 0;
+}
+
 function showView(name) {
   state.view = name;
   document.getElementById("view-today").hidden = name !== "today";
   document.getElementById("view-log").hidden = name !== "log";
+  document.getElementById("view-exercises").hidden = name !== "exercises";
   document.getElementById("view-history").hidden = name !== "history";
   // The tab bar stays visible; on the History screen the tab you came from stays highlighted.
   const tab = name === "history" ? state.historyFrom : name;
   document.getElementById("tab-today").classList.toggle("active", tab === "today");
   document.getElementById("tab-log").classList.toggle("active", tab === "log");
+  document.getElementById("tab-exercises").classList.toggle("active", tab === "exercises");
 }
 
 // ---------- Drawing the page ----------
@@ -688,6 +748,7 @@ function render() {
   document.getElementById("total").textContent = `${sessions}, ${points} points`;
 
   renderLog();
+  renderExercises();
 }
 
 document.getElementById("btn-mini").addEventListener("click", () => { state.mode = "mini"; render(); });
@@ -704,6 +765,12 @@ document.getElementById("goal").addEventListener("change", e => {
 
 document.getElementById("tab-today").addEventListener("click", () => showView("today"));
 document.getElementById("tab-log").addEventListener("click", () => showView("log"));
+document.getElementById("tab-exercises").addEventListener("click", () => showView("exercises"));
+document.getElementById("exercise-search").addEventListener("input", filterExercises);
+document.getElementById("exercise-groups").addEventListener("click", e => {
+  const btn = e.target.closest("button[data-action='history']");
+  if (btn) openHistory(btn.dataset.id, btn);
+});
 document.getElementById("btn-missed").addEventListener("click", addMissedDay);
 document.getElementById("btn-history-back").addEventListener("click", closeHistory);
 

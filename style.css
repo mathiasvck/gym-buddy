@@ -186,3 +186,27 @@ li[data-date] { cursor: pointer; }
 .history-chart .chart-label { fill: var(--muted); font-size: 11px; font-family: inherit; }
 #history-list li { flex-direction: row; justify-content: space-between; align-items: baseline; gap: 12px; }
 #history-list li strong { font-size: 1rem; }
+
+/* ---------- Exercises tab ---------- */
+/* At least 16px text, or iPhone Safari zooms in when the field gets focus. */
+#exercise-search {
+  width: 100%; min-height: 48px; padding: 0 12px; margin: 8px 0 4px;
+  font: inherit; font-size: max(16px, 1.05rem); color: var(--ink); background: var(--surface);
+  border: 2px solid var(--line); border-radius: 10px;
+}
+#exercise-search:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.ex-group h2 { margin: 24px 0 8px; }
+/* Each row is one big button; the li around it only provides the list. */
+.ex-group li { padding: 0; }
+.ex-row {
+  position: relative; display: flex; flex-direction: column; gap: 2px;
+  width: 100%; margin: 0; padding: 14px 40px 14px 16px; text-align: left;
+  font: inherit; color: inherit; background: transparent; border: 0; border-radius: 10px; cursor: pointer;
+}
+.ex-row::after {
+  content: "›"; position: absolute; right: 16px; top: 50%; transform: translateY(-50%);
+  font-size: 1.5rem; color: var(--muted);
+}
+.ex-row strong { font-size: 1.1rem; }
+.ex-row .ex-last { font-size: 0.9rem; }
+.ex-row:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }

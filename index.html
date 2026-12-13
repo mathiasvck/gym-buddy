@@ -16,6 +16,7 @@
     <div class="toggle">
       <button id="tab-today" class="active">Today</button>
       <button id="tab-log">Log</button>
+      <button id="tab-exercises">Exercises</button>
     </div>
 
     <section id="view-today">
@@ -53,6 +54,15 @@
         </select>
         <button id="btn-missed">Add session</button>
       </div>
+    </section>
+
+    <!-- Every exercise, grouped by session, with a search box -->
+    <section id="view-exercises" hidden>
+      <h1>Exercises</h1>
+      <input id="exercise-search" type="search" placeholder="Search exercises or muscles"
+             aria-label="Search exercises or muscles" autocomplete="off">
+      <div id="exercise-groups"></div>
+      <p id="exercise-empty" class="history-note" role="status" hidden>No exercises found.</p>
     </section>
 
     <!-- History of one exercise, opened by tapping an exercise name on Today or Log -->
