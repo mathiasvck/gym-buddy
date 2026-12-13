@@ -7,7 +7,11 @@ const GOAL_KEY = "gymbuddy.goal";
 const DRAFT_KEY = "gymbuddy.draft";         // today's weights/reps, before the session is logged
 const POINTS = { mini: 10, full: 30 };      // a full session counts 3x a mini. Change freely!
 
-const state = { mode: "mini" };             // "mini" or "full"
+const state = {
+  mode: "mini",                             // "mini" or "full"
+  openDates: new Set(),                     // Log rows that are expanded (by date), kept across re-renders
+  savedDate: null,                          // Log row that was just saved, to show "Saved." once
+};
 
 // ---------- Saving and loading ----------
 // The log is a LIST of entries, e.g.
@@ -380,6 +384,92 @@ function addMissedDay() {
   render();
 }
 
+// ---------- Log: expandable details and editing numbers ----------
+// The numbers of one set as text: "20 kg x 10", "12 reps" or "45 sec".
+function setText(track, set) {
+  if (track === "weight") return `${set.weight} kg x ${set.reps}`;
+  if (track === "time") return `${set.seconds} sec`;
+  return `${set.reps} reps`;
+}
+
+// The details under a log row: every planned exercise in order, with its
+// numbers (ticked) or "skipped" (not ticked). Ticked ones get edit fields.
+// The edit inputs use data-edit-* attributes, NOT data-id/data-field, so the
+// Today screen's code (which searches the whole page for those) never sees them.
+function logDetailsHtml(entry) {
+  if (!entry.results) return `<p class="log-note">No numbers recorded</p>`;
+  let editable = false;
+  const rows = (entry.planned || []).map(id => {
+    const ex = findExercise(id);
+    const name = ex ? ex.name : id;
+    const result = entry.results[id];
+    const set = result && result.done && result.sets && result.sets[0];
+    if (!set) return `<div class="log-ex"><strong>${name}</strong><span>skipped</span></div>`;
+    if (!ex) return `<div class="log-ex"><strong>${name}</strong><span>done</span></div>`;
+    editable = true;
+    const inputs = fieldsFor(ex.track).map(field => `
+      <label class="field">${FIELD_INFO[field].label}
+        <input type="text" inputmode="${FIELD_INFO[field].inputmode}" autocomplete="off"
+               data-edit-date="${entry.date}" data-edit-id="${id}" data-edit-field="${field}"
+               value="${set[field] ?? ""}">
+      </label>`).join("");
+    return `<div class="log-ex">
+      <strong>${name}</strong><span>${setText(ex.track, set)}</span>
+      <div class="log-edit">${inputs}</div>
+    </div>`;
+  }).join("");
+  const saved = state.savedDate === entry.date ? "Saved." : "";
+  const save = editable
+    ? `<button class="btn-save" data-action="save" data-date="${entry.date}">Save numbers</button>
+       <p class="log-msg" role="status">${saved}</p>`
+    : "";
+  return rows + save;
+}
+
+// Open or close one log row. Done directly on the page (no re-render),
+// so numbers you're typing in another open row aren't lost.
+function toggleLogRow(date) {
+  const li = document.querySelector(`#log-list li[data-date="${date}"]`);
+  if (!li) return;
+  const open = !state.openDates.has(date);
+  if (open) state.openDates.add(date); else state.openDates.delete(date);
+  li.querySelector(".log-details").hidden = !open;
+  li.querySelector(".log-summary").setAttribute("aria-expanded", String(open));
+}
+
+// Save the edited numbers of one log entry. Every field must hold a number
+// above 0 (same rule as ticking on the Today screen): no empty, no negative.
+// A comma is fine ("20,5"): toNumber turns it into a dot.
+function saveEntryNumbers(date) {
+  const li = document.querySelector(`#log-list li[data-date="${date}"]`);
+  if (!li) return;
+  const inputs = [...li.querySelectorAll("input[data-edit-field]")];
+  const values = inputs.map(input => {
+    const n = toNumber(input.value);
+    const ok = n !== null && n > 0;
+    input.setAttribute("aria-invalid", String(!ok));
+    return { id: input.dataset.editId, field: input.dataset.editField, n, ok, input };
+  });
+  const bad = values.find(v => !v.ok);
+  if (bad) {
+    li.querySelector(".log-msg").textContent = "Each field needs a number above 0. Nothing was saved.";
+    bad.input.focus();
+    return;
+  }
+  const log = loadLog();
+  const entry = log.find(e => e.date === date);
+  if (!entry || !entry.results) return;
+  values.forEach(v => {
+    const result = entry.results[v.id];
+    if (result && result.done && result.sets && result.sets[0]) result.sets[0][v.field] = v.n;
+  });
+  saveLog(log);
+  state.savedDate = date;
+  render();
+  const btn = document.querySelector(`#log-list button[data-action="save"][data-date="${date}"]`);
+  if (btn) btn.focus();   // the list was redrawn, so put focus back on Save
+}
+
 function renderLog() {
   const log = loadLog().sort((a, b) => b.date.localeCompare(a.date));   // newest first
 
@@ -393,15 +483,21 @@ function renderLog() {
         const pct = completion(entry);
         const pctText = pct < 1 ? `, ${Math.round(pct * 100)}%` : "";   // only for partial sessions
         const other = entry.mode === "mini" ? "full" : "mini";
-        return `<li>
-          <strong>${day}</strong>
-          <span>${session ? session.name : entry.sessionId}, ${entry.mode}${pctText}, ${pts} ${pts === 1 ? "point" : "points"}</span>
+        const open = state.openDates.has(entry.date);
+        return `<li data-date="${entry.date}">
+          <button class="log-summary" data-action="toggle" data-date="${entry.date}"
+                  aria-expanded="${open}" aria-controls="details-${entry.date}">
+            <strong>${day}</strong>
+            <span>${session ? session.name : entry.sessionId}, ${entry.mode}${pctText}, ${pts} ${pts === 1 ? "point" : "points"}</span>
+          </button>
+          <div class="log-details" id="details-${entry.date}" ${open ? "" : "hidden"}>${logDetailsHtml(entry)}</div>
           <div class="row-actions">
             <button data-action="switch" data-date="${entry.date}">Switch to ${other}</button>
             <button data-action="delete" data-date="${entry.date}">Delete</button>
           </div>
         </li>`;
       }).join("");
+  state.savedDate = null;   // "Saved." is shown once, then gone on the next redraw
 
   const options = missedDayOptions();
   document.getElementById("missed-day").innerHTML =
@@ -486,9 +582,20 @@ document.getElementById("btn-missed").addEventListener("click", addMissedDay);
 // One listener on the whole list handles every row's buttons ("event delegation").
 document.getElementById("log-list").addEventListener("click", e => {
   const btn = e.target.closest("button");
-  if (!btn) return;
+  if (!btn) {
+    // Tapping the row itself (not the edit form or the buttons) also opens/closes it.
+    const li = e.target.closest("li[data-date]");
+    if (li && !e.target.closest(".log-details, .row-actions")) toggleLogRow(li.dataset.date);
+    return;
+  }
+  if (btn.dataset.action === "toggle") toggleLogRow(btn.dataset.date);
+  if (btn.dataset.action === "save") saveEntryNumbers(btn.dataset.date);
   if (btn.dataset.action === "switch") switchMode(btn.dataset.date);
   if (btn.dataset.action === "delete" && confirm("Delete this session?")) deleteEntry(btn.dataset.date);
+});
+// Enter (or "Go" on a phone keypad) in a log edit field = Save for that entry.
+document.getElementById("log-list").addEventListener("keydown", e => {
+  if (e.key === "Enter" && e.target.dataset.editField) saveEntryNumbers(e.target.dataset.editDate);
 });
 
 // Same trick for the exercise list: save each keystroke, and handle the tick buttons.
